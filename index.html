@@ -1681,6 +1681,19 @@
         p.y += p.vy * dt;
 
         const rScaled = p.radius * gameScale;
+        for (let k = 0; k < state.barrels.length; k++) {
+          const bar = state.barrels[k];
+          let dx = p.x - bar.x;
+          let dy = p.y - bar.y;
+          let dist = Math.hypot(dx, dy);
+          const minDist = (p.radius + bar.radius) * gameScale * 1.02;
+          if (dist < minDist) {
+            if (dist < 0.001) { dx = 1; dy = 0; dist = 1; }
+            const overlap = minDist - dist;
+            p.x += (dx / dist) * overlap;
+            p.y += (dy / dist) * overlap;
+          }
+        }
         p.x = Math.max(rScaled, Math.min(viewW - rScaled, p.x));
         p.y = Math.max(rScaled, Math.min(viewH - rScaled, p.y));
 
@@ -1845,8 +1858,57 @@
             z.knockVy *= Math.exp(-10 * dt);
           }
 
-          // Invulnerability during dash makes dashing feel crisp & fair
-          if (p.dashTimer <= 0) {
+        }
+
+        // 7b. Zombie-to-Zombie & Zombie-to-Barrel Colliders (prevent overlapping/merging)
+        for (let iter = 0; iter < 2; iter++) {
+          for (let i = 0; i < state.zombies.length; i++) {
+            const a = state.zombies[i];
+            for (let j = i + 1; j < state.zombies.length; j++) {
+              const b = state.zombies[j];
+              let dx = b.x - a.x;
+              let dy = b.y - a.y;
+              let dist = Math.hypot(dx, dy);
+              const minDist = (a.radius + b.radius) * gameScale * 1.06;
+              if (dist < minDist) {
+                if (dist < 0.001) {
+                  const ang = Math.random() * Math.PI * 2;
+                  dx = Math.cos(ang);
+                  dy = Math.sin(ang);
+                  dist = 1;
+                }
+                const overlap = minDist - dist;
+                const nx = dx / dist;
+                const ny = dy / dist;
+                const totalR = a.radius + b.radius;
+                const wA = b.radius / totalR;
+                const wB = a.radius / totalR;
+                a.x -= nx * overlap * wA;
+                a.y -= ny * overlap * wA;
+                b.x += nx * overlap * wB;
+                b.y += ny * overlap * wB;
+              }
+            }
+            for (let k = 0; k < state.barrels.length; k++) {
+              const bar = state.barrels[k];
+              let dx = a.x - bar.x;
+              let dy = a.y - bar.y;
+              let dist = Math.hypot(dx, dy);
+              const minDist = (a.radius + bar.radius) * gameScale * 1.04;
+              if (dist < minDist) {
+                if (dist < 0.001) { dx = 1; dy = 0; dist = 1; }
+                const overlap = minDist - dist;
+                a.x += (dx / dist) * overlap;
+                a.y += (dy / dist) * overlap;
+              }
+            }
+          }
+        }
+
+        // 7c. Player-to-Zombie Collision (after separation)
+        if (p.dashTimer <= 0) {
+          for (let i = 0; i < state.zombies.length; i++) {
+            const z = state.zombies[i];
             const touchDist = (z.radius + p.radius - 2.5) * gameScale;
             if (Math.hypot(p.x - z.x, p.y - z.y) <= touchDist) {
               triggerGameOver();
